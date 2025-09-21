@@ -1,0 +1,105 @@
+import pandas as pd
+
+namaste_df = pd.read_csv("NAMASTE_codes.csv")
+# Clean and standardize columns
+namaste_df.columns = ['code', 'label', 'description', 'category']
+namaste_df.dropna(inplace=True)
+namaste_df.to_csv("NAMASTE_clean.csv", index=False)
+namaste_codesystem = {
+    "resourceType": "CodeSystem",
+    "id": "namaste",
+    "url": "http://ayush.gov.in/ns/namaste-codesystem",
+    "version": "1.0.0",
+    "name": "NAMASTE",
+    "status": "active",
+    "content": "complete",
+    "concept": [
+        {
+            "code": "NAM1002",
+            "display": "Prameha",
+            "definition": "Diabetes",
+            "designation": [{"use": {"code": "label"}, "value": "Traditional Medicine"}]
+        }
+        # Repeat for all codes
+    ]
+}
+import requests
+
+API_KEY = "YOUR_WHO_API_KEY"
+headers = {"API-Version": "v2", "Authorization": f"Bearer {API_KEY}"}
+response = requests.get("https://id.who.int/icd/entity/123456", headers=headers)
+icd11_data = response.json()
+{
+  "resourceType": "ConceptMap",
+  "id": "namaste-to-icd11",
+  "sourceUri": "http://ayush.gov.in/ns/namaste-codesystem",
+  "targetUri": "http://id.who.int/icd/entity",
+  "group": [{
+      "source": "http://ayush.gov.in/ns/namaste-codesystem",
+      "target": "http://id.who.int/icd/entity",
+      "element": [{
+          "code": "NAM1002",
+          "display": "Prameha",
+          "target": [{
+              "code": "XM7G",
+              "display": "Diabetes (ICD-11, TM2)",
+              "equivalence": "equivalent"
+          }]
+      }]
+  }],
+  "version": "1.0",
+  "meta": {
+    "tag": [{"code": "manual"}, {"code": "expert-reviewed"}],
+    "profile": ["v1.0-2025-09"]
+  }
+}
+from fastapi import FastAPI, Query
+app = FastAPI()
+
+@app.get("/terminology/lookup")
+def lookup(search: str):
+    # Search both NAMASTE and ICD-11 by label
+    results = search_code_in_db(search)
+    return {"codes": results, "version": "v1.0", "timestamp": get_timestamp()}
+@app.get("/terminology/translate")
+def translate(namaste_code: str):
+    mapping = get_conceptmap(namaste_code)
+    return {"icd11_codes": mapping, "version": "v1.0", "timestamp": get_timestamp()}
+@app.post("/upload")
+def upload_bundle(bundle: dict):
+    validate_fhir_bundle(bundle)
+    store_bundle(bundle)
+    audit_log("upload", bundle)
+    return {"status": "success", "version": "v1.0", "timestamp": get_timestamp()}
+from authlib.integrations.starlette_client import OAuth
+
+oauth = OAuth()
+oauth.register(
+    name='abha',
+    client_id='YOUR_CLIENT_ID',
+    client_secret='YOUR_CLIENT_SECRET',
+    access_token_url='https://abha.auth.gateway/token',
+    authorize_url='https://abha.auth.gateway/authorize',
+)
+def audit_log(action, payload):
+    log_entry = {
+        "clinician_id": get_clinician_id(),
+        "action": action,
+        "patient_abha_id": get_patient_abha_id(payload),
+        "timestamp": get_timestamp(),
+        "purpose": "clinical-care"
+    }
+    store_log(log_entry)
+// Diagnosis Auto-complete component
+<input
+  type="text"
+  onChange={debouncedSearch}
+  placeholder="Search diagnosis"
+/>
+<ul>
+  {codes.map(code => (
+    <li key={code.code}>
+      {code.display} ({code.code})
+    </li>
+  ))}
+</ul>
